@@ -156,7 +156,9 @@ def limits_of(collection, rule: dict) -> list[dict]:
     return [rules[rule_id] for rule_id in ids]  # in the order of rules.json
 
 
-def search_rules(query: str, fraud_type: str = "general") -> list[dict]:
+def search_rules(
+    query: str, fraud_type: str = "general", bank_type: str | None = None
+) -> list[dict]:
     """Returns up to 4 rules in force, best first. Empty means none fits.
 
     Every rule brings its limits along, so it is never shown without them.
@@ -180,6 +182,8 @@ def search_rules(query: str, fraud_type: str = "general") -> list[dict]:
     # fraud, keep the best 4. Nothing is dropped here for being too far away, so
     # the fraud type can change the order but can never hide every rule.
     rules = closest(collection, typed_vector, FETCH)
+    if bank_type:  # leave out rules that do not cover this kind of company
+        rules = [rule for rule in rules if bank_type in rule["applies_to"]]
     for rule in rules:
         same_type = words and fraud_type in rule["fraud_type"]
         rule["score"] = rule["distance"] - (TYPE_BONUS if same_type else 0)

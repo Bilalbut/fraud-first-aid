@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     rules_file: Path = AI_FOLDER / "data" / "rules.json"
     raw_folder: Path = AI_FOLDER / "data" / "raw"
     chroma_folder: Path = AI_FOLDER / "var" / "chroma"
+    banks_file: Path = AI_FOLDER / "data" / "banks.json"
+    cases_file: Path = AI_FOLDER / "var" / "cases.db"
+    log_file: Path = AI_FOLDER / "var" / "steps.log"
 
 
 settings = Settings()
