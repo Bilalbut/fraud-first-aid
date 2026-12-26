@@ -17,6 +17,10 @@ Nothing is sent without the customer's yes. They can then email the letter, for
 now only to a fake bank inbox on this PC, or open WhatsApp with a short message
 already written and press Send themselves.
 
+After that a second agent keeps working on the case. It reads the bank's reply,
+updates the case and drafts the next message, which again waits for a yes. A
+daily summary shows where every complaint stands.
+
 ## How it fits together
 
 ```mermaid
@@ -94,7 +98,16 @@ cd ai
 .venv\Scripts\python -m app.fake_inbox
 ```
 
-Emails arrive as files in `ai/var/inbox`.
+Emails arrive as files in `ai/var/inbox`. After you have sent a letter, let the
+fake bank answer, and watch the case page change by itself:
+
+```powershell
+cd ai
+.venv\Scripts\python -m app.fake_bank refusal
+```
+
+Other answers: `received`, `documents`, `accepted`, `scam`, or your own text in
+quotes.
 
 The commands say `npm.cmd` because Windows PowerShell blocks plain `npm` by
 default. On other systems, use `npm`.
@@ -143,7 +156,8 @@ From the `ai` folder:
 `pytest` runs without Ollama and without the rules file. `try_qwen` calls the
 real model in English and Urdu, then checks JSON output and tool choice.
 `try_search` asks 176 questions and checks that the right rule is found.
-`try_agent` runs the whole agent on eight made-up cases.
+`try_agent` runs the whole agent on eight made-up cases, and `try_replies` reads
+nine made-up bank replies.
 
 From the `web` folder:
 
@@ -200,6 +214,31 @@ four corrected, which did not change this row.
 - The WhatsApp message leaves out the story. Without a checked bank number, the
   customer picks the chat.
 
+### Reading replies
+
+`read_reply -> (refusal: search the rules again) -> next_message`
+
+- The service looks in the inbox every 3 seconds. It accepts only an email from
+  the bank's address that answers an email the app sent.
+- Qwen sorts the reply into one of six kinds and must copy the exact words that
+  prove it. If those words are not in the reply, it counts as "unclear".
+- Code chooses the next step, dates and recipient. After a refusal it drafts a
+  complaint to the Banking Mohtasib, or to the State Bank for microfinance.
+- A message that asks for a PIN or OTP gives a warning and no draft.
+
+### Daily summary
+
+`/summary` shows each sent complaint: no response, refused, documents needed and
+so on, with the days left. A copy for each day is saved from 18:00 on
+(`SUMMARY_HOUR` in `ai/.env`), if the app is running. It uses no model.
+
+## Measured results (replies)
+
+`try_replies` with `qwen3.5:9b`: **9 of 9 made-up replies understood**, among them
+an Urdu refusal, a scam that asks for an OTP and a text that tries to trick the
+model. This is a small test, and it checks the kind of reply, not whether the
+best rules were found. On battery, a refusal took about 80 seconds.
+
 ## Measured results (agent)
 
 `try_agent` with `qwen3.5:9b` on eight made-up cases: **7 of 8 passed**, in 2 to
@@ -216,7 +255,7 @@ battery, before some long model answers were cut.
 
 - Bank helplines: none is checked yet, so the app shows "TO CHECK".
 - Email to real banks. It needs checked addresses and a real mail account.
-- Follow-up questions, reading the bank's replies, Docker and login. Run it on one PC only.
+- Follow-up questions, Docker and login. Run it on one PC only.
 - Secret removal uses patterns. It cannot catch a PIN written out in words.
 - Urdu explanations are written by the model, so the checked English is shown
   with them. No lawyer or Urdu editor has checked this project.
