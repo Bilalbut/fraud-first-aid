@@ -45,13 +45,17 @@ def deadlines(report: Report) -> dict:
     return dates
 
 
-def bank_contact(name: str) -> str:
-    """A helpline counts only if we know where and when it was checked."""
+def checked_detail(name: str, detail: str) -> str | None:
+    """A contact counts only if we know where and when it was checked."""
     for bank in json.loads(settings.banks_file.read_text(encoding="utf-8")):
         if name.strip().lower() == bank["name"].lower():
-            if bank["helpline"] and bank["source_url"] and bank["checked_on"]:
-                return bank["helpline"]
-    return TO_CHECK
+            if bank["source_url"] and bank["checked_on"]:
+                return bank[detail]
+    return None
+
+
+def bank_contact(name: str) -> str:
+    return checked_detail(name, "helpline") or TO_CHECK
 
 
 def missing(report: Report) -> list[str]:

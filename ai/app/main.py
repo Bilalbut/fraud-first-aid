@@ -3,7 +3,7 @@
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from app import agent, case
+from app import agent, case, send
 from app.config import settings
 from app.errors import error_code
 from app.search import RulesNotLoaded
@@ -54,4 +54,22 @@ def get_case(case_id: str) -> dict:
     found = case.read_case(case_id)
     if found is None:
         raise HTTPException(404, "NOT_FOUND")
-    return found
+    return found | {
+        "email_to": send.TEST_BANK,
+        "email": send.sent_email(case_id),
+        "whatsapp": send.whatsapp_link(found["report"]),
+    }
+
+
+@app.post("/cases/{case_id}/send")
+def send_case(case_id: str, approval: send.Approval) -> dict:
+    """Runs only when the customer presses the final button."""
+    found = case.read_case(case_id)
+    if found is None or not found["letter"]:
+        raise HTTPException(404, "NOT_FOUND")
+    try:
+        return send.send_email(case_id, approval)
+    except send.SendRefused as refused:
+        raise HTTPException(409, str(refused)) from None
+    except Exception:  # it may have arrived, so do not invite a second try
+        raise HTTPException(502, "SEND_UNSURE") from None

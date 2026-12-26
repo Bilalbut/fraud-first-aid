@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     chroma_folder: Path = AI_FOLDER / "var" / "chroma"
     banks_file: Path = AI_FOLDER / "data" / "banks.json"
     cases_file: Path = AI_FOLDER / "var" / "cases.db"
+    inbox_folder: Path = AI_FOLDER / "var" / "inbox"
+    smtp_port: int = 8025  # the fake bank inbox on this computer
     log_file: Path = AI_FOLDER / "var" / "steps.log"
 
 
