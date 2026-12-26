@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AiServiceError, callAiService } from "@/lib/ai-service";
 import type { Case } from "@/lib/types";
+import SendBox from "./send-box";
 
 const TOOLS: Record<string, string> = {
   search_rules: "Searched the rules",
@@ -18,7 +19,8 @@ async function load(id: string): Promise<Case> {
 }
 
 export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
-  const found = await load((await params).id);
+  const { id } = await params;
+  const found = await load(id);
   const urdu = found.report.language === "ur";
   return (
     <>
@@ -65,12 +67,22 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         ))}
       </ul>
 
-      {found.letter && (
+      {found.email && (
         <>
-          <h2>Draft complaint letter</h2>
-          <p>Check it, change what you need and send it yourself. The app sends nothing.</p>
-          <textarea aria-label="Complaint letter" rows={22} defaultValue={found.letter} />
+          <h2>Email to your bank</h2>
+          <p>
+            {found.email.status === "sent"
+              ? `Sent to ${found.email.to} on ${found.email.at.replace("T", " at ").slice(0, 19)}.`
+              : "We don't know if this email arrived, so it is not sent again."}
+          </p>
+          <blockquote className="sent">{found.email.letter}</blockquote>
+          <a className="whatsapp" href={found.whatsapp} target="_blank" rel="noreferrer">
+            Open WhatsApp with my message
+          </a>
         </>
+      )}
+      {!found.email && found.letter && (
+        <SendBox id={id} to={found.email_to} letter={found.letter} whatsapp={found.whatsapp} />
       )}
 
       <h2>What the agent did</h2>

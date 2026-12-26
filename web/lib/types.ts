@@ -23,4 +23,7 @@ export type Case = {
   next_step: string;
   letter: string | null;
   trace: { tool: string; detail: string }[];
+  email_to: string;
+  email: { status: "sent" | "unsure"; to: string; at: string; letter: string } | null;
+  whatsapp: string;
 };

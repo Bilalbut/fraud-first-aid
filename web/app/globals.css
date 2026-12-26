@@ -69,3 +69,21 @@ blockquote {
   border-left: 3px solid #d6d3d1;
   font-size: 1rem;
 }
+
+button.quiet {
+  margin-top: 0.5rem;
+  color: #1c1917;
+  background: #e7e5e4;
+}
+
+.whatsapp {
+  display: block;
+  padding: 0.6rem;
+  text-align: center;
+  color: #fff;
+  background: #166534;
+}
+
+.sent {
+  white-space: pre-wrap;
+}
