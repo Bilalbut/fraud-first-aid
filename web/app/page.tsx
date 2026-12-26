@@ -21,6 +21,9 @@ export default function EmergencyPage() {
       <p>
         After that: <Link href="/report">find the rules and draft your complaint</Link>
       </p>
+      <p>
+        Already sent it? <Link href="/summary">See the daily summary</Link>
+      </p>
     </>
   );
 }

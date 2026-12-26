@@ -5,6 +5,39 @@ export type Health = {
   model_ready: boolean;
 };
 
+export type SentEmail = {
+  status: "sent" | "unsure";
+  to: string;
+  at: string;
+  letter: string;
+};
+
+export type Reply = {
+  id: string;
+  kind: string;
+  quote: string;
+  text: string;
+  received_on: string;
+  draft: string | null;
+  draft_to: string | null;
+  trace: { tool: string; detail: string }[];
+  sent: SentEmail | null;
+};
+
+export type DaySummary = {
+  day: string;
+  cases: {
+    case_id: string;
+    bank: string;
+    status: string;
+    new_today: boolean;
+    until: string | null;
+    days_left: number | null;
+    next_step: string;
+    draft_waiting: boolean;
+  }[];
+};
+
 export type Case = {
   report: { bank: string; reported_on: string | null; language: "en" | "ur" };
   claims: {
@@ -24,6 +57,8 @@ export type Case = {
   letter: string | null;
   trace: { tool: string; detail: string }[];
   email_to: string;
-  email: { status: "sent" | "unsure"; to: string; at: string; letter: string } | null;
+  email: SentEmail | null;
+  replies: Reply[];
+  complaint_number: string | null;
   whatsapp: string;
 };
