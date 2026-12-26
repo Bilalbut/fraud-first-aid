@@ -11,7 +11,11 @@ money is stolen from their bank account.
 
 You tell it what happened. An agent then works through the case by itself: it
 searches the official rules, looks up the bank, works out the deadline, drafts a
-complaint letter and saves the case. It never sends anything.
+complaint letter and saves the case.
+
+Nothing is sent without the customer's yes. They can then email the letter, for
+now only to a fake bank inbox on this PC, or open WhatsApp with a short message
+already written and press Send themselves.
 
 ## How it fits together
 
@@ -82,6 +86,15 @@ npm.cmd install
 copy .env.example .env.local
 npm.cmd run dev
 ```
+
+**4. Start the fake bank inbox** in a third terminal, to try the email button
+
+```powershell
+cd ai
+.venv\Scripts\python -m app.fake_inbox
+```
+
+Emails arrive as files in `ai/var/inbox`.
 
 The commands say `npm.cmd` because Windows PowerShell blocks plain `npm` by
 default. On other systems, use `npm`.
@@ -178,6 +191,15 @@ four corrected, which did not change this row.
   exist." The agent can search again in other words.
 - ATM claims follow separate SBP instructions that are not collected yet.
 
+### Sending
+
+- The model has no send tool and cannot choose a recipient. Only the customer's
+  final button sends, and only the exact text they saw.
+- A letter with blanks, a PIN or a card number is refused. A double click cannot
+  send twice.
+- The WhatsApp message leaves out the story. Without a checked bank number, the
+  customer picks the chat.
+
 ## Measured results (agent)
 
 `try_agent` with `qwen3.5:9b` on eight made-up cases: **7 of 8 passed**, in 2 to
@@ -193,7 +215,8 @@ battery, before some long model answers were cut.
 ## Not included
 
 - Bank helplines: none is checked yet, so the app shows "TO CHECK".
-- Follow-up questions, an approval step, Docker and login. Run it on one PC only.
+- Email to real banks. It needs checked addresses and a real mail account.
+- Follow-up questions, reading the bank's replies, Docker and login. Run it on one PC only.
 - Secret removal uses patterns. It cannot catch a PIN written out in words.
 - Urdu explanations are written by the model, so the checked English is shown
   with them. No lawyer or Urdu editor has checked this project.

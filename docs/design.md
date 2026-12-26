@@ -2,7 +2,8 @@
 
 > **What was built in the end is smaller than this design.** The agent runs from
 > the story to a saved case without stopping. There are no questions during a
-> run, no approval step, no checkpoints and no Docker. Missing details are listed
+> run, no checkpoints and no Docker. The customer's approval comes after the run,
+> before an email is sent. Missing details are listed
 > in the result. The README describes the finished version.
 
 > **Changed in Stage 2**, after reading the documents and testing the search:
