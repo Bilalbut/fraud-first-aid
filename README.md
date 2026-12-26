@@ -7,17 +7,11 @@ money is stolen from their bank account.
 > and it never promises that money will be returned. All people and cases in it
 > are made up.
 
-## Progress
+## What it does
 
-| Stage | What it adds | Status |
-|---|---|---|
-| 1 | Project structure, health check, first call to Qwen | Done |
-| 2 | Official rules in ChromaDB, with search | Done |
-| 3 | LangGraph agent and its tools | Planned |
-| 4 | Screens connected to the agent | Planned |
-| 5 | Approval, complaint letter and case page | Planned |
-| 6 | 20 test cases and a score table | Planned |
-| 7 | Docker Compose and architecture diagram | Planned |
+You tell it what happened. An agent then works through the case by itself: it
+searches the official rules, looks up the bank, works out the deadline, drafts a
+complaint letter and saves the case. It never sends anything.
 
 ## How it fits together
 
@@ -25,17 +19,33 @@ money is stolen from their bank account.
 flowchart LR
     Browser --> Next["Next.js server"]
     Next --> API["FastAPI (Python)"]
-    API --> Ollama["Ollama (Qwen, on this PC)"]
-    Search["Rule search (command line for now)"] --> Chroma[("ChromaDB")]
-    Search --> Ollama
+    API --> Agent["LangGraph agent"]
+    Agent --> Ollama["Ollama (Qwen, on this PC)"]
+    Agent --> Chroma[("ChromaDB: rules")]
+    Agent --> SQLite[("SQLite: cases")]
 ```
 
 The browser only talks to Next.js. The AI model runs on your own computer, so
 what a victim types is not sent to an outside AI company.
 
+### The agent
+
+```mermaid
+flowchart LR
+    S["remove_secrets"] --> C{"choose_tool (Qwen)"}
+    C -->|"up to 6 times"| T["run_tool"] --> C
+    C -->|"done"| E["explain (Qwen)"] --> K["check_sources"] --> F["finish: letter, save"]
+```
+
+- **Qwen decides** which tool to use next, what to search for, when it has
+  enough, and which of the found rules fit.
+- **Code decides** everything that must be right: secrets are removed first,
+  dates come from the form, invented rules are dropped, and in English each rule
+  is shown in checked wording that the model cannot change.
+
 | Folder | What is in it |
 |---|---|
-| `ai/` | Python service: settings, model connection, health check, rules and search |
+| `ai/` | Python service: settings, rules, search, agent and case storage |
 | `web/` | Next.js website and its server routes |
 | `docs/` | [Requirements](docs/requirements.md), [design](docs/design.md), [design review](docs/design-review.md) and [official sources](docs/official-sources.md) |
 
@@ -77,6 +87,7 @@ The commands say `npm.cmd` because Windows PowerShell blocks plain `npm` by
 default. On other systems, use `npm`.
 
 - http://localhost:3000 shows the emergency steps. They work without any AI.
+- http://localhost:3000/report starts the agent. It needs the rules, see below.
 - http://localhost:3000/status shows whether the AI service and model are ready.
 
 ## Search the official rules
@@ -113,11 +124,13 @@ From the `ai` folder:
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m app.try_qwen
 .venv\Scripts\python -m app.try_search
+.venv\Scripts\python -m app.try_agent
 ```
 
 `pytest` runs without Ollama and without the rules file. `try_qwen` calls the
 real model in English and Urdu, then checks JSON output and tool choice.
 `try_search` asks 176 questions and checks that the right rule is found.
+`try_agent` runs the whole agent on eight made-up cases.
 
 From the `web` folder:
 
@@ -160,7 +173,27 @@ four corrected, which did not change this row.
 **Known problems**
 
 - Questions that no rule answers often still get rules. Even "My cat is ill
-  tonight. Where is a vet?" does. The agent in Stage 3 must notice this.
+  tonight. Where is a vet?" does. The agent has to notice this.
 - One real question got no rule: "I paid a deposit for a flat that does not
-  exist." The agent should search again in other words before it gives up.
+  exist." The agent can search again in other words.
 - ATM claims follow separate SBP instructions that are not collected yet.
+
+## Measured results (agent)
+
+`try_agent` with `qwen3.5:9b` on eight made-up cases: **7 of 8 passed**, in 2 to
+21 seconds each. It took 70 to 136 seconds for most cases with the laptop on
+battery, before some long model answers were cut.
+
+- **Missed:** a victim who shared an OTP only got the rule about registered
+  devices, not the rules on blocking the money quickly.
+- `qwen3.5:4b` was tried and is not good enough: it repeated the same search.
+- The model once wrote in a letter that the bank had failed, which the victim
+  never said. Letters now use the victim's own words.
+
+## Not included
+
+- Bank helplines: none is checked yet, so the app shows "TO CHECK".
+- Follow-up questions, an approval step, Docker and login. Run it on one PC only.
+- Secret removal uses patterns. It cannot catch a PIN written out in words.
+- Urdu explanations are written by the model, so the checked English is shown
+  with them. No lawyer or Urdu editor has checked this project.

@@ -1,5 +1,10 @@
 # Fraud First Aid: system design (v1)
 
+> **What was built in the end is smaller than this design.** The agent runs from
+> the story to a saved case without stopping. There are no questions during a
+> run, no approval step, no checkpoints and no Docker. Missing details are listed
+> in the result. The README describes the finished version.
+
 > **Changed in Stage 2**, after reading the documents and testing the search:
 > - The deadline is 30 days, not 45, and then 30 more days to reach the Banking
 >   Mohtasib. See [official sources](official-sources.md).
