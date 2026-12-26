@@ -1,4 +1,4 @@
-"""Turns model errors into short codes that are safe to show and log."""
+"""Turns errors into short codes that are safe to show and log."""
 
 import httpx
 from ollama import ResponseError
@@ -12,4 +12,7 @@ def error_code(error: Exception) -> str:
         return "MODEL_TIMEOUT"
     if isinstance(error, ResponseError) and error.status_code == 404:
         return "MODEL_MISSING"
+    # Checked by name, so the health check does not have to load ChromaDB.
+    if type(error).__module__.startswith("chromadb"):
+        return "DATABASE_ERROR"
     return "MODEL_ERROR"

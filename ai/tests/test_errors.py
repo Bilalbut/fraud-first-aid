@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from chromadb.errors import InternalError
 from ollama import ResponseError
 
 from app.errors import error_code
@@ -13,6 +14,7 @@ from app.errors import error_code
         (httpx.ReadTimeout("slow"), "MODEL_TIMEOUT"),
         (ResponseError("not found", 404), "MODEL_MISSING"),
         (ResponseError("server error", 500), "MODEL_ERROR"),
+        (InternalError("damaged"), "DATABASE_ERROR"),
         (ValueError(), "MODEL_ERROR"),
     ],
 )
