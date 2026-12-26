@@ -36,3 +36,36 @@ footer {
   border-top: 1px solid #d6d3d1;
   font-size: 1rem;
 }
+
+label {
+  display: block;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+input,
+select,
+textarea,
+button {
+  width: 100%;
+  padding: 0.6rem;
+  font: inherit;
+}
+
+button {
+  margin-top: 1.5rem;
+  border: 0;
+  color: #fff;
+  background: #b91c1c;
+}
+
+button:disabled {
+  background: #57534e;
+}
+
+blockquote {
+  margin: 0.5rem 0;
+  padding-left: 1rem;
+  border-left: 3px solid #d6d3d1;
+  font-size: 1rem;
+}

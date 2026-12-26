@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 // Fixed text only: no AI and no data loading, so it always opens instantly.
 const steps = [
   "Call your bank now. Use the number on the back of your card or on the bank's official website.",
@@ -16,6 +18,9 @@ export default function EmergencyPage() {
           <li key={step}>{step}</li>
         ))}
       </ol>
+      <p>
+        After that: <Link href="/report">find the rules and draft your complaint</Link>
+      </p>
     </>
   );
 }
