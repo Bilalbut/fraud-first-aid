@@ -15,5 +15,9 @@ class Settings(BaseSettings):
     chat_model: str = "qwen3.5:9b"
     embed_model: str = "qwen3-embedding:0.6b"
 
+    rules_file: Path = AI_FOLDER / "data" / "rules.json"
+    raw_folder: Path = AI_FOLDER / "data" / "raw"
+    chroma_folder: Path = AI_FOLDER / "var" / "chroma"
+
 
 settings = Settings()

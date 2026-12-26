@@ -16,3 +16,6 @@ next-env.d.ts
 # Local data: cases, logs, saved official documents
 ai/var/
 ai/data/raw/
+
+# Exact rule text: kept private until republishing is confirmed as allowed
+ai/data/rules.json
