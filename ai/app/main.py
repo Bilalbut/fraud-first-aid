@@ -1,14 +1,38 @@
 """The web addresses (routes) that the Next.js server calls."""
 
+import threading
+import time
+from contextlib import asynccontextmanager
+from datetime import date, datetime
+
 import httpx
 from fastapi import FastAPI, HTTPException
 
-from app import agent, case, send
+from app import agent, case, replies, send, summary
 from app.config import settings
 from app.errors import error_code
 from app.search import RulesNotLoaded
 
-app = FastAPI(title="Fraud First Aid AI service")
+
+@asynccontextmanager
+async def inbox_watcher(app):
+    """Reads bank replies and saves the day-end summary while the service runs."""
+    stop = threading.Event()
+
+    def end_of_day():
+        while not stop.wait(30):
+            try:
+                summary.save_if_due(datetime.now())
+            except Exception as error:  # try again in 30 seconds
+                agent.log("summary_error", time.perf_counter(), type=type(error).__name__)
+
+    for work, args in ((replies.watch, (stop,)), (end_of_day, ())):
+        threading.Thread(target=work, args=args, daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Fraud First Aid AI service", lifespan=inbox_watcher)
 
 
 def installed_models() -> list[str]:
@@ -54,11 +78,22 @@ def get_case(case_id: str) -> dict:
     found = case.read_case(case_id)
     if found is None:
         raise HTTPException(404, "NOT_FOUND")
-    return found | {
+    answers = [
+        reply | {"sent": send.sent_email(reply["id"])} for reply in replies.of_case(case_id)
+    ]
+    data = found | {
         "email_to": send.TEST_BANK,
         "email": send.sent_email(case_id),
         "whatsapp": send.whatsapp_link(found["report"]),
+        "replies": answers,
+        "complaint_number": next(
+            (r["complaint_number"] for r in reversed(answers) if r["complaint_number"]), None
+        ),
     }
+    if answers:  # the newest reply decides what comes next
+        data["next_step"] = answers[-1]["next_step"]
+        data["dates"] = answers[-1]["dates"] or found["dates"]
+    return data
 
 
 @app.post("/cases/{case_id}/send")
@@ -67,9 +102,21 @@ def send_case(case_id: str, approval: send.Approval) -> dict:
     found = case.read_case(case_id)
     if found is None or not found["letter"]:
         raise HTTPException(404, "NOT_FOUND")
+    allowed_to = send.TEST_BANK
+    if approval.reply_id:
+        answers = {reply["id"]: reply for reply in replies.of_case(case_id)}
+        reply = answers.get(approval.reply_id)
+        if reply is None or not reply["draft"]:
+            raise HTTPException(404, "NOT_FOUND")
+        allowed_to = reply["draft_to"]
     try:
-        return send.send_email(case_id, approval)
+        return send.send_email(case_id, approval, allowed_to)
     except send.SendRefused as refused:
         raise HTTPException(409, str(refused)) from None
     except Exception:  # it may have arrived, so do not invite a second try
         raise HTTPException(502, "SEND_UNSURE") from None
+
+
+@app.get("/summaries")
+def summaries() -> dict:
+    return {"now": summary.make(date.today()), "saved": summary.saved()}

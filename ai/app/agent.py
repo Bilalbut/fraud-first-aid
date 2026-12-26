@@ -99,6 +99,7 @@ class Choice(BaseModel):
 
 class State(TypedDict, total=False):
     report: case.Report
+    reply: str  # a bank's reply, only used by the second agent
     messages: Annotated[list, add_messages]
     steps: int
     rules: dict  # every rule that a search returned in this run
@@ -236,6 +237,8 @@ def explain(state: State) -> dict:
         rules = {rule["id"]: rule for rule in find(state, story, "general")[0]}
         update = {"rules": rules, "trace": [{"tool": "search_rules", "detail": "the story itself (by code)"}]}
     urdu = state["report"].language == "ur"
+    reply = state.get("reply")
+    extra = f"\nThe bank refused. Prefer rules that answer its reason.\n<bank_reply>\n{reply}\n</bank_reply>" if reply else ""
     model = get_chat_model().with_structured_output(
         Explanation if urdu else Choice, method="json_schema", include_raw=True
     )
@@ -244,7 +247,7 @@ def explain(state: State) -> dict:
             SystemMessage(EXPLAIN + (IN_URDU if urdu else "")),
             HumanMessage(
                 f"<rules>\n{rules_as_text(list(rules.values())) or 'none'}\n</rules>\n"
-                f"<story>\n{state['report'].what_happened}\n</story>"
+                f"<story>\n{state['report'].what_happened}\n</story>{extra}"
             ),
         ]
     )

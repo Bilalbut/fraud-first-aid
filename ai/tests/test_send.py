@@ -12,7 +12,7 @@ from app import case, main, send
 from app.fake_inbox import Inbox
 
 LETTER = "Dear Sir or Madam, money was taken from my account. Yours faithfully, Test Person"
-REPORT = {"bank": "HBL", "reported_on": None}
+REPORT = {"bank": "HBL", "bank_type": "bank", "what_happened": "Money was taken.", "reported_on": None}
 client = TestClient(main.app)
 
 
@@ -24,7 +24,7 @@ def case_id(monkeypatch, tmp_path):
     monkeypatch.setattr(case.settings, "cases_file", tmp_path / "cases.db")
     monkeypatch.setattr(case.settings, "inbox_folder", tmp_path / "inbox")
     monkeypatch.setattr(case.settings, "smtp_port", port)
-    return case.save_case({"report": REPORT, "letter": LETTER})
+    return case.save_case({"report": REPORT, "letter": LETTER, "dates": {}, "next_step": ""})
 
 
 @pytest.fixture

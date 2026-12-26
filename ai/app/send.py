@@ -19,9 +19,12 @@ from app import case
 from app.config import settings
 from app.redact import redact
 
-# The only possible recipient: the fake inbox on this computer.
+# The only possible recipients. All of them end in the fake inbox on this computer.
 # Real addresses may come only from banks.json, after a person has checked them.
 TEST_BANK = "complaints@fake-bank.test"
+TEST_MOHTASIB = "complaints@fake-mohtasib.test"
+TEST_STATE_BANK = "complaints@fake-state-bank.test"
+APP = "app@fraud-first-aid.test"
 BLANK = re.compile(r"\[(your [^\]]*|date|name of your bank)\]")
 
 
@@ -35,26 +38,40 @@ class Approval(BaseModel):
     to: str = Field(max_length=200)
     reply_to: str = Field(max_length=200, pattern=r"^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$")
     letter: str = Field(min_length=50, max_length=10_000)
+    reply_id: str | None = None  # set when it answers a bank's reply
 
 
 def _open():
     connection = sqlite3.connect(settings.cases_file)
+    # key: the case id for the first letter, the reply id for a later message
     connection.execute(
-        "CREATE TABLE IF NOT EXISTS emails (case_id TEXT PRIMARY KEY, data TEXT)"
+        "CREATE TABLE IF NOT EXISTS outbox (key TEXT PRIMARY KEY, case_id TEXT, data TEXT)"
     )
     return connection
 
 
-def sent_email(case_id: str) -> dict | None:
+def _one(where: str, *values: str) -> dict | None:
     with closing(_open()) as connection:
         row = connection.execute(
-            "SELECT data FROM emails WHERE case_id = ?", (case_id,)
+            f"SELECT case_id, data FROM outbox WHERE {where} ORDER BY rowid DESC LIMIT 1", values
         ).fetchone()
-    return json.loads(row[0]) if row else None
+    return {"case_id": row[0], **json.loads(row[1])} if row else None
 
 
-def send_email(case_id: str, approval: Approval) -> dict:
-    if approval.to != TEST_BANK:
+def sent_email(key: str) -> dict | None:
+    return _one("key = ?", key)
+
+
+def find_by_message_id(message_id: str) -> dict | None:
+    return _one("json_extract(data, '$.message_id') = ?", message_id)
+
+
+def last_email_to(address: str) -> dict | None:
+    return _one("json_extract(data, '$.to') = ?", address)
+
+
+def send_email(case_id: str, approval: Approval, allowed_to: str = TEST_BANK) -> dict:
+    if approval.to != allowed_to:
         raise SendRefused("WRONG_RECIPIENT")
     if BLANK.search(approval.letter):
         raise SendRefused("BLANKS_LEFT")
@@ -62,8 +79,9 @@ def send_email(case_id: str, approval: Approval) -> dict:
         # Do not change it silently: they approved this text, not another one.
         raise SendRefused("SECRET_FOUND")
 
+    key = approval.reply_id or case_id
     message = EmailMessage()
-    message["From"] = "Fraud First Aid <app@fraud-first-aid.test>"
+    message["From"] = f"Fraud First Aid <{APP}>"
     message["Reply-To"] = approval.reply_to
     message["To"] = approval.to
     message["Subject"] = "Complaint about money taken from my account by fraud"
@@ -85,7 +103,7 @@ def send_email(case_id: str, approval: Approval) -> dict:
         try:
             with connection:
                 connection.execute(
-                    "INSERT INTO emails VALUES (?, ?)", (case_id, json.dumps(record))
+                    "INSERT INTO outbox VALUES (?, ?, ?)", (key, case_id, json.dumps(record))
                 )
         except sqlite3.IntegrityError:
             raise SendRefused("ALREADY_SENT") from None
@@ -93,8 +111,7 @@ def send_email(case_id: str, approval: Approval) -> dict:
         record["status"] = "sent"
         with connection:
             connection.execute(
-                "UPDATE emails SET data = ? WHERE case_id = ?",
-                (json.dumps(record), case_id),
+                "UPDATE outbox SET data = ? WHERE key = ?", (json.dumps(record), key),
             )
     return record
 
