@@ -1,6 +1,35 @@
 # Fraud First Aid: system design (v1)
 
-This design answers [requirements.md](requirements.md). It makes no statement about what the SBP or Mohtasib documents say, because they have not been read yet. Changes agreed after review are in [design-review.md](design-review.md) and win over this file.
+> **Changed in Stage 2**, after reading the documents and testing the search:
+> - The deadline is 30 days, not 45, and then 30 more days to reach the Banking
+>   Mohtasib. See [official sources](official-sources.md).
+> - The search first checks that the question is about these rules, using only
+>   the person's own words. The fraud type is used after that, to order the
+>   results. Used earlier, it let unrelated questions through.
+> - Each rule also has a `title`, `applies_to` (which kind of bank) and `limits`
+>   (other rules that restrict it). The search returns a rule and its limits
+>   together.
+> - The rule text stays out of the public repository for now.
+>
+> **To do in Stage 3**, because of what the tests showed:
+> - Drop rules that do not cover the user's kind of bank (`applies_to`).
+> - Have the agent search in English, as planned, and compare that with searching
+>   in Urdu. Urdu and Roman Urdu questions found the right rule 9 of 11 times.
+> - A result can still be about something else, so the agent must be able to say
+>   that none of the rules fits. In the last test, 7 of 10 questions without a
+>   rule still got some.
+> - Search again in other words before saying that there is no rule. One real
+>   question got none.
+> - If the bank refuses early, count the second 30 days from that reply.
+> - Show the limits of a rule in code, next to the claim that uses it. Do not
+>   leave that to the model.
+> - Before naming a next step, ask what the person has already done: the State
+>   Bank, a court and the FIA can each close another way to complain.
+> - Say that the rules on complaints and on who pays are for personal accounts,
+>   not for companies.
+> - Try once more when Ollama fails for a moment.
+
+This design answers [requirements.md](requirements.md). It makes no statement about what the SBP or Mohtasib documents say, because they had not been read when it was written. Changes agreed after review are in [design-review.md](design-review.md) and win over this file.
 
 ## 1. Goal and scope
 
@@ -32,7 +61,7 @@ This design answers [requirements.md](requirements.md). It makes no statement ab
 | ID | Question | Blocks |
 |---|---|---|
 | Q1 | The user must save the four SBP documents by hand and say whether each is in force or replaced | Stage 2 real data, Stage 6. Not Stage 1; Stages 3-5 can be built on fixtures |
-| Q2 | Which rule supports the 45 days? Calendar or working days? Whose deadline is it (the bank's or the customer's)? | Final deadline wording. Until answered: calendar days, labelled "45-day count used by this app, official source TO CHECK" |
+| Q2 | Which rule supports the 45 days? Calendar or working days? Whose deadline is it (the bank's or the customer's)? | **Answered:** no current rule does. The bank has 30 days, then the customer has 30 days. The law says days, not working days |
 | Q3 | Which banks should be listed? Each phone number needs an official page and a checked date | Not blocking; missing entries show "TO CHECK" |
 | Q4 | May rule text be published in a public GitHub repo? | Pushing Stage 2. Default: raw documents are gitignored, `rules.json` is committed only after the user agrees |
 | Q5 | Who reviews the fixed Urdu text? | Stage 4 sign-off |
@@ -55,7 +84,7 @@ fraud-first-aid/
       guards.py     checks on model output
       rules.py      validate, load, search (ChromaDB)
       banks.py      reads banks.json
-      deadlines.py  45-day calculation, next step
+      deadlines.py  30-day calculations, next step
       graph.py      state, nodes, edges
       prompts.py    prompts
       letter.py     letter templates (en, ur)
@@ -82,7 +111,7 @@ fraud-first-aid/
 
 **`var/checkpoints.db`**: owned by LangGraph. A case's thread is deleted after it is saved. Unfinished runs older than 30 days are purged at startup.
 
-**`rules.json` entry**: `id`, `text` (verbatim), `source`, `url`, `date`, `section`, `fraud_type` (list), `in_force` (bool), `replaced_by`, `raw_file`, `checked_on`.
+**`rules.json` entry**: `id`, `title`, `text` (verbatim), `source`, `url`, `date`, `section`, `fraud_type` (list), `applies_to` (list), `limits` (list of ids), `in_force` (bool), `replaced_by`, `raw_file`, `checked_on`.
 - Our own fraud types: `card`, `atm`, `online_transfer`, `phishing_otp`, `sim_swap`, `mobile_wallet`, `general`. Adjust them once the documents are read.
 
 **`banks.json` entry**: `id`, `name_en`, `name_ur`, `official_site`, `helpline`, `source_url`, `checked_on`. A helpline without `source_url` and `checked_on` is treated as "TO CHECK".
@@ -174,7 +203,7 @@ Rules that follow from the docs [1]:
 
 | Tool | What code does | What the model sees |
 |---|---|---|
-| `search_rules(query, fraud_type)` | Section 5.8 | Up to 4 rules with IDs, marked as data |
+| `search_rules(query, fraud_type)` | Section 5.8 | Up to 4 rules with IDs, each with its limits, marked as data |
 | `get_bank_contact(bank)` | Reads `banks.json` | "Contact available" or "TO CHECK", **not the number** |
 | `calculate_deadline(reported_date)` | Compares the argument with the user's confirmed date and always uses the confirmed one; logs a mismatch | "Calculated, the app will show it", **not the date** |
 | `ask_user(question)` | Rejects a question that mentions a PIN, OTP, password, CVV or card number | The user's redacted reply |
@@ -182,14 +211,15 @@ Rules that follow from the docs [1]:
 Unknown tools or bad arguments return a short error message to the model and use a step.
 
 ### 5.8 Search
-1. Embed the query with `Instruct: ...\nQuery:...`. Documents get no prefix. The model card recommends this and an English instruction [7].
-2. Query Chroma (cosine) with `where={"in_force": True}`, `n_results=10`.
-3. Drop results beyond a maximum distance, which is set in Stage 2 from real queries.
-4. Re-rank: distance minus a small bonus when `fraud_type` matches or is `general`. Keep 4.
+1. Embed the query with `Instruct: ...\nQuery:...`. Documents get no prefix. The model card recommends this and an English instruction [7]. Do this twice: with the person's own words, and with the fraud type added in words.
+2. Is the question about these rules at all? Take the closest rule to the person's own words, always with `where={"in_force": True}`. If it is further away than 0.50 (measured in Stage 2), return nothing.
+3. Query Chroma (cosine) with the second version, `n_results=10`.
+4. Re-rank: distance minus a small bonus when `fraud_type` matches. Keep 4.
+5. Add to each rule the rules named in its `limits`.
 
-`fraud_type` is a bonus rather than a filter, so a wrong guess by the model cannot hide the right rule. It also gives "fetch 10, keep 4" a real purpose.
+`fraud_type` is a bonus rather than a filter, so a wrong guess by the model does less harm. It can still push the right rule out of the best 4: with a wrong type, that happened in 180 of 714 test searches. The bonus also gives "fetch 10, keep 4" a real purpose.
 
-An empty result means "no rule". **An embedding or Ollama error is a failure and must never be shown as "no rule".**
+An empty result means "no rule". **An embedding or Ollama error, or a database without rules, is a failure and must never be shown as "no rule".**
 
 ### 5.9 Explain and check sources
 `explain` returns structured JSON: `claims: [{text, rule_id, quote}]`. In code, `check_sources` requires:
@@ -226,7 +256,7 @@ Shows the timeline, days left, bank contact or "TO CHECK", explanation, letter a
 | Slow model | 120 s timeout, output length cap, `MODEL_TIMEOUT` plus Retry |
 | Bad JSON from the model | One retry, then "no rule" text or the template letter |
 | Server restart mid-run | At startup `running` becomes `failed` (retryable); paused runs stay paused |
-| No rules loaded | The app works and says it found no official rule |
+| No rules loaded | A clear error that says to load them. Never "no official rule", because that would be false |
 
 ChatOllama streams internally, so a read timeout probably limits the wait *between* chunks, not the total. `num_predict` is therefore also needed. Confirm this in Stage 1.
 
@@ -369,7 +399,7 @@ Redaction, output guards, deadline and next step, bank "TO CHECK" logic, rules v
 - AC7. Loading fails with a clear message if a tag is missing, an ID repeats, or the text is not in the saved document.
 - AC8. Loading twice leaves the same number of rules.
 - AC9. A rule with `in_force: false` is never returned, even when searched by its exact text.
-- AC10. Search considers up to 10 results and returns at most 4, each with all six tags.
+- AC10. Search considers up to 10 results and returns at most 4, each with all six tags. Each rule includes its limits.
 - AC11. An unrelated query returns an empty list. Ollama being off returns an error, not an empty list.
 - AC12. The status of all five links is written down: works, broken, or replaced by which rule.
 
@@ -381,7 +411,7 @@ Redaction, output guards, deadline and next step, bank "TO CHECK" logic, rules v
 - AC17. The program can be closed at a question, restarted, answered and finished, with no earlier model call repeated.
 - AC18. A claim with an unknown rule ID, a false quote, a date, a phone number or a refund promise is not shown.
 - AC19. With no valid claim, the output contains exactly "I couldn't find an official rule for this."
-- AC20. If the model passes a wrong date to `calculate_deadline`, the result still uses the user's date. The result is that date plus 45 days.
+- AC20. If the model passes a wrong date to `calculate_deadline`, the result still uses the user's date. The result is that date plus 30 days.
 - AC21. An `ask_user` question requesting a PIN, OTP, password, CVV or card number never reaches the user.
 - AC22. Each step log line has time, duration and, for model calls, tokens, and contains only the allowed fields.
 
@@ -399,7 +429,7 @@ Redaction, output guards, deadline and next step, bank "TO CHECK" logic, rules v
 - AC31. No row exists in `cases` before approval, and exactly one after it.
 - AC32. The saved letter is the user's edited text. A fake card number typed into the editor is removed.
 - AC33. Every date, phone number and source in the letter comes from the user, `banks.json` or `rules.json`.
-- AC34. The case page shows timeline, deadline and next step correctly for: not reported, within 45 days, and past 45 days.
+- AC34. The case page shows timeline, deadline and next step correctly for: not reported, within 30 days, and past 30 days.
 - AC35. The app has no function that sends the letter.
 - AC36. Unknown bank details show "TO CHECK", and a command lists them all.
 - AC37. Deleting a case removes it from `cases`, `runs` and the checkpoints.
